@@ -112,13 +112,13 @@
   <div class="field" id="f-mapa">
     <label>Ubicación de entrega<span class="req">*</span><span class="opt">toca el mapa para poner el pin</span></label>
     <div class="buscar">
-      <input id="q" autocomplete="off" placeholder="Buscar dirección o pegar coordenadas">
+      <input id="q" autocomplete="off" placeholder="Dirección, coordenadas o link de Maps">
       <button id="btnBuscar" type="button">Buscar</button>
     </div>
     <div id="resultados"></div>
     <div id="mapa"></div>
     <div class="coords" id="coords">Sin pin todavía.</div>
-    <div class="errmsg">Marca la ubicación en el mapa.</div>
+    <div class="errmsg">Marca la ubicación en el mapa o pega un link de Maps.</div>
   </div>
 
   <div class="field">
@@ -147,8 +147,9 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19, attribution: '© OpenStreetMap'
 }).addTo(mapa);
 
-let pin = null, marcador = null;
+let pin = null, marcador = null, linkMaps = null;
 function ponerPin(lat, lng, centrar) {
+  linkMaps = null;
   pin = { lat: +lat.toFixed(6), lng: +lng.toFixed(6) };
   if (!marcador) marcador = L.marker([lat, lng], { draggable: true }).addTo(mapa)
       .on('dragend', e => { const p = e.target.getLatLng(); ponerPin(p.lat, p.lng, false); });
@@ -169,8 +170,24 @@ async function buscar() {
   const caja = $('resultados');
   caja.style.display = 'none'; caja.innerHTML = '';
   if (!q) return;
-  const m = q.match(/(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/);
+  // Link de Maps largo: trae las coordenadas (!3d..!4d.., @lat,lng o q=lat,lng)
+  let t = q; try { t = decodeURIComponent(q); } catch (e) {}
+  const m3d = t.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/);
+  const m = m3d || t.match(/(-?\d{1,2}\.\d{3,})\s*,\s*\+?(-?\d{1,3}\.\d{3,})/);
   if (m) { ponerPin(parseFloat(m[1]), parseFloat(m[2]), true); return; }
+  // Link corto de "Compartir" (maps.app.goo.gl): el navegador no puede abrirlo; lo abre el equipo.
+  const corto = q.match(/https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps)\/\S+/i);
+  if (corto) {
+    linkMaps = corto[0]; pin = null;
+    if (marcador) { mapa.removeLayer(marcador); marcador = null; }
+    $('coords').textContent = '📎 Link de Maps recibido. El equipo sacará la ubicación al recibir el pedido (o toca el mapa para poner el pin tú).';
+    $('f-mapa').classList.remove('err');
+    return;
+  }
+  if (/^https?:\/\//i.test(q)) {
+    caja.innerHTML = '<div>Ese link no trae ubicación. Usa el de Compartir de Google Maps o pon el pin a mano.</div>';
+    caja.style.display = 'block'; return;
+  }
   try {
     const c = mapa.getCenter();
     const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=es'
@@ -192,6 +209,11 @@ async function buscar() {
 }
 $('btnBuscar').onclick = buscar;
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); buscar(); } });
+// Al pegar un link o coordenadas se procesa solo.
+$('q').addEventListener('paste', () => setTimeout(() => {
+  const v = $('q').value;
+  if (/https?:\/\/|-?\d{1,2}\.\d{3,}\s*,/.test(v)) buscar();
+}, 50));
 
 // ---------- Hora con a.m. / p.m. ----------
 for (let h = 1; h <= 12; h++) $('hH').add(new Option(String(h), String(h)));
@@ -228,7 +250,7 @@ $('enviar').onclick = () => {
   ok = marcar('f-art', !art) && ok;
   ok = marcar('f-monto', !(monto >= 0)) && ok;
   ok = marcar('f-pago', !(pago >= 0)) && ok;
-  ok = marcar('f-mapa', !pin) && ok;
+  ok = marcar('f-mapa', !pin && !linkMaps) && ok;
   if (!ok) {
     const primero = document.querySelector('.err');
     if (primero) primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -241,8 +263,8 @@ $('enviar').onclick = () => {
     v: 1, nombre, tel, art, monto, pago,
     hora: horaTexto(),             // "2:30 pm" o vacío
     notas: $('notas').value.trim(),
-    lat: pin.lat, lng: pin.lng
   };
+  if (pin) { pedido.lat = pin.lat; pedido.lng = pin.lng; } else { pedido.link = linkMaps; }
   if (enTelegram) {
     tg.sendData(JSON.stringify(pedido));   // Telegram lo manda al bot y cierra el formulario
   } else {
