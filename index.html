@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Nuevo pedido</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root{
+    --bg:var(--tg-theme-bg-color,#0e1116);
+    --panel:var(--tg-theme-secondary-bg-color,#161b24);
+    --txt:var(--tg-theme-text-color,#e8edf4);
+    --mut:var(--tg-theme-hint-color,#8b97a8);
+    --accent:var(--tg-theme-button-color,#2ea6ff);
+    --accent-txt:var(--tg-theme-button-text-color,#fff);
+    --line:rgba(127,127,127,.28);
+    --danger:#ff5555;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:var(--bg);color:var(--txt);padding:16px 14px 40px}
+  .wrap{max-width:480px;margin:0 auto}
+  h1{font-size:20px;font-weight:800;margin-bottom:4px}
+  .sub{font-size:13px;color:var(--mut);margin-bottom:18px}
+  .field{margin-bottom:14px}
+  label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+  .req{color:var(--danger);margin-left:2px}
+  .opt{color:var(--mut);font-weight:500;font-size:11.5px;margin-left:6px}
+  input,textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:13px;color:var(--txt);font-size:16px;font-family:inherit}
+  input:focus,textarea:focus{outline:none;border-color:var(--accent)}
+  textarea{resize:none;min-height:70px}
+  .row{display:flex;gap:10px}
+  .row .field{flex:1}
+  .money{position:relative}
+  .money span{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--mut);font-weight:700}
+  .money input{padding-left:28px}
+  .err input,.err textarea,.err #mapa{border-color:var(--danger)!important}
+  .errmsg{display:none;color:var(--danger);font-size:12px;margin-top:5px}
+  .err .errmsg{display:block}
+  .buscar{display:flex;gap:8px;margin-bottom:8px}
+  .buscar input{flex:1}
+  .buscar button{border:0;border-radius:12px;padding:0 14px;background:var(--panel);color:var(--txt);
+    border:1px solid var(--line);font-size:15px}
+  #resultados{display:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    margin-bottom:8px;overflow:hidden}
+  #resultados div{padding:11px 13px;font-size:13.5px;border-bottom:1px solid var(--line)}
+  #resultados div:last-child{border-bottom:0}
+  #mapa{height:260px;border-radius:14px;border:1px solid var(--line);z-index:0}
+  .coords{font-size:12px;color:var(--mut);margin-top:6px}
+  .hora{display:flex;align-items:center;gap:8px}
+  .hora select{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 10px;
+    color:var(--txt);font-size:16px;font-family:inherit;min-width:70px;-webkit-appearance:none;appearance:none;text-align:center}
+  .hora select:disabled{opacity:.45}
+  .ampm{display:flex;margin-left:auto;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .ampm button{border:0;background:var(--panel);color:var(--txt);padding:12px 14px;font-size:15px;font-family:inherit}
+  .ampm button.sel{background:var(--accent);color:var(--accent-txt);font-weight:700}
+  .ampm.off{opacity:.45}
+  #enviar{width:100%;border:0;border-radius:14px;padding:16px;margin-top:8px;font-size:16px;font-weight:700;
+    background:var(--accent);color:var(--accent-txt)}
+  #aviso{display:none;background:#3a2a10;color:#ffcf7a;border-radius:12px;padding:12px;font-size:13px;margin-bottom:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Nuevo pedido</h1>
+  <div class="sub">Llena los datos y marca dónde se entrega. Al enviar, el bot te pide confirmarlo.</div>
+  <div id="aviso">Abriste esta página fuera de Telegram: el envío solo funciona desde el botón del bot.</div>
+
+  <div class="field" id="f-nombre">
+    <label>Nombre del cliente<span class="req">*</span></label>
+    <input id="nombre" autocomplete="off" placeholder="Ej. Laura Méndez">
+    <div class="errmsg">Escribe el nombre.</div>
+  </div>
+  <div class="field" id="f-tel">
+    <label>Teléfono<span class="req">*</span></label>
+    <input id="tel" type="tel" inputmode="tel" autocomplete="off" placeholder="Ej. 55 1234 5678">
+    <div class="errmsg">Escribe un teléfono de 10 dígitos o más.</div>
+  </div>
+  <div class="field" id="f-art">
+    <label>Artículo<span class="req">*</span></label>
+    <input id="art" autocomplete="off" placeholder="Ej. Licuadora · 1 pz">
+    <div class="errmsg">Escribe qué se entrega.</div>
+  </div>
+  <div class="row">
+    <div class="field" id="f-monto">
+      <label>A cobrar<span class="req">*</span></label>
+      <div class="money"><span>$</span><input id="monto" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></div>
+      <div class="errmsg">Monto válido.</div>
+    </div>
+    <div class="field" id="f-pago">
+      <label>Pago repartidor</label>
+      <div class="money"><span>$</span><input id="pago" type="number" inputmode="decimal" min="0" step="0.01" value="100"></div>
+      <div class="errmsg">Monto válido.</div>
+    </div>
+  </div>
+  <div class="field">
+    <label>Hora de entrega<span class="opt">opcional</span></label>
+    <div class="hora">
+      <select id="hH"><option value="">--</option></select>
+      <span>:</span>
+      <select id="hM"></select>
+      <div class="ampm">
+        <button type="button" data-v="am">a.m.</button>
+        <button type="button" data-v="pm" class="sel">p.m.</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="field" id="f-mapa">
+    <label>Ubicación de entrega<span class="req">*</span><span class="opt">toca el mapa para poner el pin</span></label>
+    <div class="buscar">
+      <input id="q" autocomplete="off" placeholder="Buscar dirección o pegar coordenadas">
+      <button id="btnBuscar" type="button">Buscar</button>
+    </div>
+    <div id="resultados"></div>
+    <div id="mapa"></div>
+    <div class="coords" id="coords">Sin pin todavía.</div>
+    <div class="errmsg">Marca la ubicación en el mapa.</div>
+  </div>
+
+  <div class="field">
+    <label>Notas / referencias<span class="opt">opcional</span></label>
+    <textarea id="notas" placeholder="Ej. Portón negro, tocar fuerte"></textarea>
+  </div>
+
+  <button id="enviar" type="button">Enviar pedido</button>
+</div>
+
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+const enTelegram = !!(tg && tg.initData);
+if (tg) { tg.ready(); tg.expand(); }
+if (!enTelegram) document.getElementById('aviso').style.display = 'block';
+
+const $ = id => document.getElementById(id);
+
+// ---------- Mapa (OpenStreetMap, sin claves) ----------
+const guardado = JSON.parse(localStorage.getItem('centro') || 'null');
+const mapa = L.map('mapa', { zoomControl: true, attributionControl: true })
+  .setView(guardado ? [guardado.lat, guardado.lng] : [19.4326, -99.1332], guardado ? guardado.z : 12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '© OpenStreetMap'
+}).addTo(mapa);
+
+let pin = null, marcador = null;
+function ponerPin(lat, lng, centrar) {
+  pin = { lat: +lat.toFixed(6), lng: +lng.toFixed(6) };
+  if (!marcador) marcador = L.marker([lat, lng], { draggable: true }).addTo(mapa)
+      .on('dragend', e => { const p = e.target.getLatLng(); ponerPin(p.lat, p.lng, false); });
+  else marcador.setLatLng([lat, lng]);
+  if (centrar) mapa.setView([lat, lng], Math.max(mapa.getZoom(), 16));
+  $('coords').textContent = '📍 ' + pin.lat + ', ' + pin.lng;
+  $('f-mapa').classList.remove('err');
+}
+mapa.on('click', e => ponerPin(e.latlng.lat, e.latlng.lng, false));
+mapa.on('moveend', () => {
+  const c = mapa.getCenter();
+  localStorage.setItem('centro', JSON.stringify({ lat: c.lat, lng: c.lng, z: mapa.getZoom() }));
+});
+
+// ---------- Buscador (Nominatim de OpenStreetMap, o coordenadas pegadas) ----------
+async function buscar() {
+  const q = $('q').value.trim();
+  const caja = $('resultados');
+  caja.style.display = 'none'; caja.innerHTML = '';
+  if (!q) return;
+  const m = q.match(/(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/);
+  if (m) { ponerPin(parseFloat(m[1]), parseFloat(m[2]), true); return; }
+  try {
+    const c = mapa.getCenter();
+    const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=es'
+      + '&countrycodes=mx&q=' + encodeURIComponent(q)
+      + '&viewbox=' + [c.lng - 0.5, c.lat + 0.5, c.lng + 0.5, c.lat - 0.5].join(',');
+    const r = await fetch(url);
+    const datos = await r.json();
+    if (!datos.length) { caja.innerHTML = '<div>No encontré esa dirección. Prueba con calle y colonia, o pon el pin a mano.</div>'; caja.style.display = 'block'; return; }
+    datos.forEach(d => {
+      const div = document.createElement('div');
+      div.textContent = d.display_name;
+      div.onclick = () => { ponerPin(parseFloat(d.lat), parseFloat(d.lon), true); caja.style.display = 'none'; };
+      caja.appendChild(div);
+    });
+    caja.style.display = 'block';
+  } catch (e) {
+    caja.innerHTML = '<div>No se pudo buscar (¿sin internet?). Pon el pin a mano.</div>'; caja.style.display = 'block';
+  }
+}
+$('btnBuscar').onclick = buscar;
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); buscar(); } });
+
+// ---------- Hora con a.m. / p.m. ----------
+for (let h = 1; h <= 12; h++) $('hH').add(new Option(String(h), String(h)));
+for (let m = 0; m < 60; m += 5) { const t = String(m).padStart(2, '0'); $('hM').add(new Option(t, t)); }
+let ampm = 'pm';
+document.querySelectorAll('.ampm button').forEach(b => b.onclick = () => {
+  if (!$('hH').value) return;
+  ampm = b.dataset.v;
+  document.querySelectorAll('.ampm button').forEach(x => x.classList.toggle('sel', x === b));
+});
+function estadoHora() {
+  const sin = !$('hH').value;
+  $('hM').disabled = sin;
+  document.querySelector('.ampm').classList.toggle('off', sin);
+}
+$('hH').onchange = estadoHora;
+estadoHora();
+function horaTexto() {
+  return $('hH').value ? $('hH').value + ':' + $('hM').value + ' ' + ampm : '';
+}
+
+// ---------- Validar y enviar ----------
+function marcar(id, mal) { $(id).classList.toggle('err', mal); return !mal; }
+
+$('enviar').onclick = () => {
+  const nombre = $('nombre').value.trim();
+  const tel = $('tel').value.trim();
+  const art = $('art').value.trim();
+  const monto = $('monto').value === '' ? NaN : parseFloat($('monto').value);
+  const pago = $('pago').value === '' ? 100 : parseFloat($('pago').value);
+  let ok = true;
+  ok = marcar('f-nombre', !nombre) && ok;
+  ok = marcar('f-tel', tel.replace(/\D/g, '').length < 10) && ok;
+  ok = marcar('f-art', !art) && ok;
+  ok = marcar('f-monto', !(monto >= 0)) && ok;
+  ok = marcar('f-pago', !(pago >= 0)) && ok;
+  ok = marcar('f-mapa', !pin) && ok;
+  if (!ok) {
+    const primero = document.querySelector('.err');
+    if (primero) primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+    return;
+  }
+
+  // Formato corto: Telegram permite hasta 4096 bytes.
+  const pedido = {
+    v: 1, nombre, tel, art, monto, pago,
+    hora: horaTexto(),             // "2:30 pm" o vacío
+    notas: $('notas').value.trim(),
+    lat: pin.lat, lng: pin.lng
+  };
+  if (enTelegram) {
+    tg.sendData(JSON.stringify(pedido));   // Telegram lo manda al bot y cierra el formulario
+  } else {
+    alert('Prueba fuera de Telegram. Esto se enviaría al bot:\n\n' + JSON.stringify(pedido, null, 2));
+  }
+};
+</script>
+</body>
+</html>
