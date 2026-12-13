@@ -131,7 +131,9 @@
 
 <script>
 const tg = window.Telegram && window.Telegram.WebApp;
-const enTelegram = !!(tg && tg.initData);
+// Desde un botón de teclado Telegram no manda initData: se detecta por la plataforma
+// (fuera de Telegram el script la deja en 'unknown').
+const enTelegram = !!(tg && tg.platform && tg.platform !== 'unknown');
 if (tg) { tg.ready(); tg.expand(); }
 if (!enTelegram) document.getElementById('aviso').style.display = 'block';
 
